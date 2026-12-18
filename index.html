@@ -106,7 +106,7 @@ const el = (t, a = {}, ...kids) => { const e = document.createElement(t);
 
 let SERIAL = '', KEY = '', meta = null, files = [];
 let client = null, prefix = '';
-const st = { full: null, fullAt: 0, layout: null, layoutAt: 0, fw: null, lanOk: null };
+const st = { full: null, fullAt: 0, layout: null, layoutAt: 0, fw: null, ota: null, lanOk: null };
 let phase = 'login';           // login → checks → s0 → s1 → done
 let stepIdx = 0;               // index dans meta.steps de l'étape en cours
 let uploadOpenedAt = 0;        // quand l'utilisateur a ouvert la page du poêle
@@ -126,7 +126,8 @@ function report(code, text, prio = 3) {
   } else sent.add(code);
   const f = st.full || {};
   const ctx = [f.stove_temp != null ? f.stove_temp + ' °C' : '', f.local_ip || '',
-    st.layout ? 'layout ' + st.layout.build + '/' + st.layout.table + '/' + st.layout.step : 'pas de status/layout'].filter(Boolean).join(' · ');
+    st.layout ? 'layout ' + st.layout.build + '/' + st.layout.table + '/' + st.layout.step : 'pas de status/layout',
+    st.ota ? 'build ' + st.ota.build : ''].filter(Boolean).join(' · ');
   client.publish(prefix + '/install/progress', JSON.stringify({ t: new Date().toISOString(), code, text, prio, ctx,
     ua: navigator.userAgent.slice(0, 100) }), { qos: 1, retain: true },
     e => { if (e) console.warn('rapport refusé (permission EMQX install/# manquante ?)', e.message || e); });
@@ -177,7 +178,7 @@ function login() {
     keepalive: 30, reconnectPeriod: 4000, connectTimeout: 12000, clean: true });
   let firstConnect = true;
   client.on('connect', () => {
-    client.subscribe([prefix + '/status/full', prefix + '/status/layout', prefix + '/status/firmware']);
+    client.subscribe([prefix + '/status/full', prefix + '/status/layout', prefix + '/status/firmware', prefix + '/status/ota']);
     if (firstConnect) {
       firstConnect = false;
       setStatus('login-st', 'ok', 'Connecté.');
@@ -193,6 +194,7 @@ function login() {
     if (topic.endsWith('/status/full')) { st.full = j; st.fullAt = Date.now(); }
     else if (topic.endsWith('/status/layout')) { st.layout = j; st.layoutAt = Date.now(); }
     else if (topic.endsWith('/status/firmware')) st.fw = j;
+    else if (topic.endsWith('/status/ota')) st.ota = j;
     render();
   });
   client.on('error', e => {
@@ -284,12 +286,17 @@ function openStove(i) {
 }
 
 // Où en est le poêle ? → index de l'étape à faire, ou 'done'
+// « Terminé » = le poêle annonce (status/ota) le numéro de build de la dernière
+// étape. Sans numéro dans le paquet : ancien critère (release sur app3M).
+// meta.all_steps (lien de test) : l'étape 1 s'affiche même si le poêle est déjà en app3M.
 function whereIsStove() {
-  const L = st.layout;
-  const hasStep1 = meta.steps.length === 2;
-  if (!L) return 0;                                         // ancien logiciel : pas de status/layout
-  if (L.table === 'app3M' && L.build === 'release') return 'done';
-  if (L.table === 'app3M' && L.ready) return hasStep1 ? 1 : 0;
+  const L = st.layout, n = meta.steps.length, last = meta.steps[n - 1];
+  const otaBuild = st.ota ? Number(st.ota.build) : 0;
+  if (last.build) { if (otaBuild >= last.build) return 'done'; }
+  else if (L && L.table === 'app3M' && L.build === 'release' && !meta.all_steps) return 'done';
+  if (n === 1) return 0;
+  if (L && L.build === 'layout' && L.ready) return 1;          // image de l'étape 1 en place, mémoire prête
+  if (L && L.table === 'app3M' && !meta.all_steps) return 1;   // déjà la grande mémoire : étape 1 inutile
   return 0;
 }
 
@@ -331,7 +338,7 @@ function render() {
     meta.steps.forEach((_, i) => { $('c-s' + i).classList.remove('off'); setStatus('s-st' + i, 'ok', 'Étape terminée.'); $('bar' + i).style.width = '100%'; });
     $('c-checks').classList.add('done'); $('checks').textContent = ''; setStatus('checks-st', 'ok', 'Votre poêle est à jour.');
     $('c-end').classList.remove('off');
-    report('done', 'TERMINÉ, poêle à jour ' + (st.fw ? (st.fw.version || '') + ' ' + (st.fw.commit || '') : ''), 4);
+    report('done', 'TERMINÉ, poêle à jour ' + (st.fw ? (st.fw.version || '') + ' ' + (st.fw.commit || '') : '') + (st.ota ? ' b' + st.ota.build : ''), 4);
     return;
   }
 
