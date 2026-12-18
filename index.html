@@ -215,7 +215,13 @@ function checks() {
   out.push(fresh ? ['ok', 'Le poêle est connecté'] :
     ['wait', 'Le poêle est connecté', "En attente de nouvelles du poêle (jusqu'à une minute). Vérifiez qu'il est allumé et branché."]);
   if (!f) return out;
-  out.push(f.system_active ? ['bad', 'Le poêle est à l\'arrêt', 'Appuyez sur Arrêt dans l\'application.'] : ['ok', 'Le poêle est à l\'arrêt']);
+  // Arrêt = system_state « standby » (l'app affiche « Éteint »). system_active reste
+  // vrai à l'arrêt : il ne veut pas dire « en marche ».
+  const ss = f.system_state;
+  out.push(ss === 'standby' ? ['ok', 'Le poêle est à l\'arrêt'] :
+    ss === 'cooldown' ? ['bad', 'Le poêle est à l\'arrêt', 'Il refroidit : attendez qu\'il soit éteint.'] :
+    ss === 'fault' ? ['bad', 'Le poêle est à l\'arrêt', 'Le poêle est en défaut.'] :
+    ['bad', 'Le poêle est à l\'arrêt', 'Appuyez sur Arrêt dans l\'application.']);
   const t = Number(f.stove_temp);
   out.push(t < MAX_TEMP ? ['ok', 'Le poêle est froid', t + ' °C'] :
     ['bad', 'Le poêle est froid', t + ' °C : attendez qu\'il descende sous ' + MAX_TEMP + ' °C.']);
