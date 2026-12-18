@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Mise à jour WoodMood</title>
+<style>
+:root{--bg:#f6f3ee;--card:#fff;--ink:#2a2420;--mute:#7a6f66;--line:#e6dfd6;--acc:#c2581c;--acc2:#a3470f;
+--ok:#2e7d4f;--okbg:#e7f4ec;--warn:#9a6b00;--warnbg:#fff4d6;--bad:#b3261e;--badbg:#fdeceb}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1816;--card:#24201d;--ink:#f1ebe4;--mute:#a89d93;--line:#3a332d;
+--acc:#e27a3e;--acc2:#f08f55;--ok:#6fcf97;--okbg:#1f3328;--warn:#e8c15a;--warnbg:#3a3018;--bad:#ff8a80;--badbg:#3d2220}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 14px}
+.card h2{font-size:1.05rem;margin:0 0 10px;display:flex;align-items:center;gap:10px}
+.num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--line);font-size:.85rem;font-weight:700}
+.card.done .num{background:var(--ok);color:#fff}
+.card.off{opacity:.45;pointer-events:none}
+label{display:block;font-size:.9rem;color:var(--mute);margin:0 0 4px}
+input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 16px;background:var(--acc);color:#fff;cursor:pointer}
+button:hover{background:var(--acc2)}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+ul.checks{list-style:none;margin:0;padding:0}
+ul.checks li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+ul.checks li:last-child{border:0}
+.ic{flex:0 0 22px;text-align:center;font-weight:700}
+.ok .ic{color:var(--ok)} .bad .ic{color:var(--bad)} .wait .ic{color:var(--mute)} .warn .ic{color:var(--warn)}
+.ck small{display:block;color:var(--mute)}
+.cred{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;background:var(--bg);border-radius:10px;padding:10px 12px;margin:10px 0}
+.cred code{font:600 1rem ui-monospace,Menlo,monospace;word-break:break-all}
+.cred button{padding:5px 10px;font-size:.85rem}
+.status{border-radius:10px;padding:10px 12px;margin-top:12px;background:var(--bg)}
+.status.ok{background:var(--okbg);color:var(--ok)} .status.bad{background:var(--badbg);color:var(--bad)}
+.status.warn{background:var(--warnbg);color:var(--warn)}
+.status small{display:block;opacity:.8;font-size:.8rem;margin-top:2px}
+ol{padding-left:20px;margin:8px 0} ol li{margin:4px 0}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s}
+.foot{color:var(--mute);font-size:.8rem;text-align:center;margin-top:24px}
+.err{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Mise à jour de votre poêle</h1>
+  <p class="sub" id="sub">Chargement…</p>
+
+  <!-- 1. Connexion -->
+  <section class="card" id="c-login">
+    <h2><span class="num">1</span>Connexion à votre poêle</h2>
+    <p>Entrez le mot de passe que vous utilisez dans l'application WoodMood.</p>
+    <label for="pw">Mot de passe de l'application</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <div class="row"><button id="b-login">Se connecter</button></div>
+    <div id="login-st"></div>
+  </section>
+
+  <!-- 2. Vérifications -->
+  <section class="card off" id="c-checks">
+    <h2><span class="num">2</span>Vérifications</h2>
+    <p>Avant de commencer, appuyez sur <b>Arrêt</b> dans l'application et attendez que le poêle soit froid.</p>
+    <ul class="checks" id="checks"></ul>
+    <div id="checks-st"></div>
+  </section>
+
+  <!-- 3/4. Étapes : remplies par le script -->
+  <div id="steps"></div>
+
+  <section class="card off" id="c-end">
+    <h2><span class="num">✓</span>Terminé</h2>
+    <p>Votre poêle est à jour. Les prochaines mises à jour arriveront directement dans l'application.
+       Vous pouvez fermer cette page et rallumer votre poêle depuis l'application.</p>
+  </section>
+
+  <p class="foot">Gardez cette page ouverte pendant toute la mise à jour.<br>
+    Un souci ? Ne débranchez pas le poêle et contactez WoodMood.</p>
+</main>
+
+<script src="https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js"></script>
+<script>
+"use strict";
+// ─────────────────────────────────────────────────────────────────────────────
+// Lien : https://<site>/#<SERIE>.<clé>. La partie après # ne quitte jamais le
+// navigateur. La clé déchiffre b/<id>.wm : identifiant + mot de passe de la page
+// /update du poêle, et les deux fichiers de mise à jour.
+// Le poêle est suivi en direct par MQTT (compte <SERIE>-app, celui de l'app).
+// Chaque étape est publiée sur WoodMood<SERIE>/install/progress (retenu) pour
+// que WoodMood suive l'installation à distance.
+// ─────────────────────────────────────────────────────────────────────────────
+const BROKER = 'wss://pb666061.ala.eu-central-1.emqxsl.com:8084/mqtt';
+const MAX_TEMP = 100;          // le poêle refuse toute mise à jour à partir de 100 °C
+const FRESH_MS = 90000;        // status/full : toutes les 30 s (1 s sur certains poêles)
+
+const $ = id => document.getElementById(id);
+const el = (t, a = {}, ...kids) => { const e = document.createElement(t);
+  for (const [k, v] of Object.entries(a)) k === 'class' ? e.className = v : e.setAttribute(k, v);
+  kids.flat().forEach(k => e.append(k)); return e; };
+
+let SERIAL = '', KEY = '', meta = null, files = [];
+let client = null, prefix = '';
+const st = { full: null, fullAt: 0, layout: null, layoutAt: 0, fw: null, lanOk: null };
+let phase = 'login';           // login → checks → s0 → s1 → done
+let stepIdx = 0;               // index dans meta.steps de l'étape en cours
+let uploadOpenedAt = 0;        // quand l'utilisateur a ouvert la page du poêle
+// ── Rapport à WoodMood : un message par événement ───────────────────────────
+// Publié (retenu) sur WoodMood<SERIE>/install/progress avec le compte de l'app.
+// Il faut, dans EMQX, la permission Publish sur WoodMood<SERIE>/install/# pour
+// <SERIE>-app. Sans elle le rapport est refusé, et la page marche quand même.
+// Le script watch_installs.py (Mac) le relaie en notification ntfy.
+// (ntfy.sh refuse les envois venant d'une page web : « blocked ».)
+const sent = new Set();
+let lastWaitAt = 0, lastWaitText = '';
+function report(code, text, prio = 3) {
+  if (!meta || !client || !client.connected || sent.has(code)) return;
+  if (code === 'checks_wait') {                       // au plus une fois toutes les 3 min, et seulement si ça change
+    if (text === lastWaitText || Date.now() - lastWaitAt < 180000) return;
+    lastWaitText = text; lastWaitAt = Date.now();
+  } else sent.add(code);
+  const f = st.full || {};
+  const ctx = [f.stove_temp != null ? f.stove_temp + ' °C' : '', f.local_ip || '',
+    st.layout ? 'layout ' + st.layout.build + '/' + st.layout.table + '/' + st.layout.step : 'pas de status/layout'].filter(Boolean).join(' · ');
+  client.publish(prefix + '/install/progress', JSON.stringify({ t: new Date().toISOString(), code, text, prio, ctx,
+    ua: navigator.userAgent.slice(0, 100) }), { qos: 1, retain: true },
+    e => { if (e) console.warn('rapport refusé (permission EMQX install/# manquante ?)', e.message || e); });
+}
+
+// ── Déchiffrement du lien ───────────────────────────────────────────────────
+const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const toB64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function loadBundle() {
+  const m = location.hash.match(/^#([A-Z0-9]{4,12})\.([A-Za-z0-9_-]{22})$/);
+  if (!m) throw new Error('Ce lien est incomplet. Ouvrez exactement le lien reçu par e-mail ou SMS.');
+  SERIAL = m[1]; KEY = m[2];
+  const key = b64u(KEY);
+  const idHash = await crypto.subtle.digest('SHA-256', new Uint8Array([...new TextEncoder().encode('wm-install-id'), ...key]));
+  const id = toB64u(idHash).slice(0, 22);
+  const r = await fetch('b/' + id + '.wm', { cache: 'no-store' });
+  if (!r.ok) throw new Error("Ce lien n'est plus valable. Contactez WoodMood pour en recevoir un nouveau.");
+  const enc = new Uint8Array(await r.arrayBuffer());
+  const k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt']);
+  let plain;
+  try {
+    plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: enc.slice(0, 12),
+      additionalData: new TextEncoder().encode('woodmood-install-v1') }, k, enc.slice(12)));
+  } catch (e) { throw new Error('Ce lien est abîmé. Ouvrez exactement le lien reçu.'); }
+  const n = new DataView(plain.buffer).getUint32(0);
+  meta = JSON.parse(new TextDecoder().decode(plain.slice(4, 4 + n)));
+  if (meta.serial !== SERIAL) throw new Error('Ce lien ne correspond pas à ce poêle.');
+  let off = 4 + n;
+  for (const s of meta.steps) { files.push(plain.slice(off, off + s.size)); off += s.size; }
+  // Contrôle d'intégrité de chaque fichier
+  for (let i = 0; i < files.length; i++) {
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', files[i]))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (h !== meta.steps[i].sha256) throw new Error('Un fichier de mise à jour est abîmé. Contactez WoodMood.');
+  }
+}
+
+// ── Connexion MQTT ──────────────────────────────────────────────────────────
+function login() {
+  const pw = $('pw').value;
+  if (!pw) { setStatus('login-st', 'bad', 'Entrez le mot de passe de l\'application.'); return; }
+  $('b-login').disabled = true;
+  setStatus('login-st', '', 'Connexion…');
+  if (client) try { client.end(true); } catch (e) {}
+  prefix = 'WoodMood' + SERIAL;
+  client = mqtt.connect(BROKER, { username: SERIAL + '-app', password: pw, protocolVersion: 5,
+    clientId: 'woodmood-install-' + Math.random().toString(16).slice(2, 10),
+    keepalive: 30, reconnectPeriod: 4000, connectTimeout: 12000, clean: true });
+  let firstConnect = true;
+  client.on('connect', () => {
+    client.subscribe([prefix + '/status/full', prefix + '/status/layout', prefix + '/status/firmware']);
+    if (firstConnect) {
+      firstConnect = false;
+      setStatus('login-st', 'ok', 'Connecté.');
+      $('c-login').classList.add('done');
+      $('c-checks').classList.remove('off');
+      phase = 'checks';
+      report('connected', 'page ouverte, connecté au poêle');
+      render();
+    }
+  });
+  client.on('message', (topic, buf) => {
+    let j; try { j = JSON.parse(buf.toString()); } catch (e) { return; }
+    if (topic.endsWith('/status/full')) { st.full = j; st.fullAt = Date.now(); }
+    else if (topic.endsWith('/status/layout')) { st.layout = j; st.layoutAt = Date.now(); }
+    else if (topic.endsWith('/status/firmware')) st.fw = j;
+    render();
+  });
+  client.on('error', e => {
+    if (/not authori|bad user|password|135|134|code 4|code 5/i.test(String(e && (e.message || e.code)))) {
+      try { client.end(true); } catch (x) {}
+      $('b-login').disabled = false;
+      setStatus('login-st', 'bad', 'Mot de passe refusé. Utilisez celui de l\'application WoodMood.');
+    }
+  });
+  client.on('offline', () => { if (phase === 'login') { $('b-login').disabled = false;
+    setStatus('login-st', 'bad', 'Pas de connexion à Internet ou au serveur WoodMood. Réessayez.'); } });
+}
+
+// ── Vérifications ───────────────────────────────────────────────────────────
+function checks() {
+  const f = st.full, fresh = f && Date.now() - st.fullAt < FRESH_MS;
+  const out = [];
+  out.push(fresh ? ['ok', 'Le poêle est connecté'] :
+    ['wait', 'Le poêle est connecté', "En attente de nouvelles du poêle (jusqu'à une minute). Vérifiez qu'il est allumé et branché."]);
+  if (!f) return out;
+  out.push(f.system_active ? ['bad', 'Le poêle est à l\'arrêt', 'Appuyez sur Arrêt dans l\'application.'] : ['ok', 'Le poêle est à l\'arrêt']);
+  const t = Number(f.stove_temp);
+  out.push(t < MAX_TEMP ? ['ok', 'Le poêle est froid', t + ' °C'] :
+    ['bad', 'Le poêle est froid', t + ' °C : attendez qu\'il descende sous ' + MAX_TEMP + ' °C.']);
+  out.push(f.fault ? ['bad', 'Aucun défaut', f.fault_msg || 'Le poêle signale un défaut. Contactez WoodMood.'] : ['ok', 'Aucun défaut']);
+  const ip = f.local_ip;
+  out.push(ip && ip !== '0.0.0.0' ? ['ok', 'Adresse du poêle trouvée', ip] : ['bad', 'Adresse du poêle trouvée', 'Le poêle n\'a pas donné son adresse.']);
+  if (st.lanOk === true) out.push(['ok', 'Cet appareil voit le poêle', 'Même réseau Wi-Fi']);
+  else if (st.lanOk === false) out.push(['warn', 'Cet appareil voit le poêle', 'Pas sûr. Connectez cet appareil au même Wi-Fi que le poêle. Si Chrome demande l\'accès au réseau local, acceptez.']);
+  else out.push(['wait', 'Cet appareil voit le poêle', 'Vérification…']);
+  return out;
+}
+const checksPass = () => checks().length >= 5 && checks().every(c => c[0] === 'ok' || c[0] === 'warn');
+
+let lanTried = '';
+async function probeLan(ip) {
+  if (!ip || lanTried === ip) return; lanTried = ip;
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
+    await fetch('http://' + ip + '/', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal, targetAddressSpace: 'local' });
+    st.lanOk = true;
+  } catch (e) { st.lanOk = false; }
+  render();
+}
+
+// ── Étapes ──────────────────────────────────────────────────────────────────
+const LAYOUT_FR = { waiting: 'En attente', copying: 'Copie en cours', writing: 'Écriture de la nouvelle mémoire : ne débranchez surtout pas',
+  rebooting: 'Redémarrage', done: 'Terminé', report: 'Normal', dry_run_ok: 'Essai réussi', refused: 'Refusé', failed: 'Échec' };
+
+function buildSteps() {
+  const box = $('steps');
+  meta.steps.forEach((s, i) => {
+    const n = i + 3;
+    box.append(el('section', { class: 'card off', id: 'c-s' + i },
+      el('h2', {}, el('span', { class: 'num' }, String(n)), s.label),
+      el('ol', {},
+        el('li', {}, 'Téléchargez le fichier : ', el('button', { class: 'ghost', id: 'dl' + i }, 'Télécharger')),
+        el('li', {}, 'Ouvrez la page du poêle : ', el('button', { class: 'ghost', id: 'op' + i }, 'Ouvrir la page du poêle')),
+        el('li', {}, 'Le poêle demande un identifiant et un mot de passe : utilisez ceux-ci.'),
+      ),
+      el('div', { class: 'cred' },
+        el('span', {}, 'Identifiant'), el('code', {}, meta.ota_user), el('button', { class: 'ghost', 'data-copy': meta.ota_user }, 'Copier'),
+        el('span', {}, 'Mot de passe'), el('code', {}, meta.ota_pass), el('button', { class: 'ghost', 'data-copy': meta.ota_pass }, 'Copier')),
+      el('ol', { start: '4' },
+        el('li', {}, 'Choisissez le fichier « ' + s.name + ' » (dans Téléchargements), puis appuyez sur ', el('b', {}, 'Upload & Flash'), '.'),
+        el('li', {}, 'Revenez sur cette page : elle suit le poêle toute seule.')),
+      el('div', { class: 'bar' }, el('i', { id: 'bar' + i })),
+      el('div', { id: 's-st' + i })));
+    $('dl' + i).onclick = () => download(i);
+    $('op' + i).onclick = () => openStove(i);
+  });
+  box.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copié'; setTimeout(() => b.textContent = 'Copier', 1500); } catch (e) {}
+  });
+}
+
+function download(i) {
+  const url = URL.createObjectURL(new Blob([files[i]], { type: 'application/octet-stream' }));
+  const a = el('a', { href: url, download: meta.steps[i].name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  report('dl' + i, 'fichier ' + (i + 1) + ' téléchargé');
+}
+function openStove(i) {
+  const ip = st.full && st.full.local_ip;
+  if (!ip) return;
+  window.open('http://' + ip + '/update', '_blank', 'noopener');
+  uploadOpenedAt = Date.now();
+  report('open' + i, 'page du poêle ouverte (étape ' + (i + 1) + ')');
+}
+
+// Où en est le poêle ? → index de l'étape à faire, ou 'done'
+function whereIsStove() {
+  const L = st.layout;
+  const hasStep1 = meta.steps.length === 2;
+  if (!L) return 0;                                         // ancien logiciel : pas de status/layout
+  if (L.table === 'app3M' && L.build === 'release') return 'done';
+  if (L.table === 'app3M' && L.ready) return hasStep1 ? 1 : 0;
+  return 0;
+}
+
+function stepStatus(i) {
+  const L = st.layout, f = st.full;
+  const silent = !f || Date.now() - st.fullAt > 25000;
+  const isLast = i === meta.steps.length - 1, isLayoutStep = !isLast;
+  if (isLayoutStep && L && L.build === 'layout') {
+    if (L.step === 'refused' || L.step === 'failed')
+      return ['bad', 'La mise à jour s\'est arrêtée sans rien changer. Ne débranchez pas le poêle et contactez WoodMood.', L.msg, 100, 'error'];
+    if (L.step === 'copying') return ['warn', 'Copie en cours : ' + (L.pct || 0) + ' %', L.msg, 30 + (L.pct || 0) * 0.3, 'copying'];
+    if (L.step === 'writing' || L.step === 'rebooting') return ['warn', LAYOUT_FR[L.step], L.msg, 85, L.step];
+    if (L.step === 'waiting') return ['warn', 'Fichier installé. Le poêle prépare sa nouvelle mémoire (3 à 6 minutes)…', L.msg, 25, 'installed'];
+  }
+  if (uploadOpenedAt && silent) return ['warn', 'Le poêle redémarre… (1 à 3 minutes)', '', 20, 'rebooting_after_upload'];
+  if (uploadOpenedAt) return ['', 'En attente de l\'envoi du fichier depuis la page du poêle.', '', 8];
+  return ['', 'Pas encore commencé.', '', 0];
+}
+
+// ── Affichage ───────────────────────────────────────────────────────────────
+function setStatus(id, cls, text, small) {
+  const d = $(id); d.className = 'status ' + (cls || ''); d.textContent = text;
+  if (small) d.append(el('small', {}, small));
+}
+
+function render() {
+  if (phase === 'login') return;
+  // Vérifications
+  const list = $('checks'); list.textContent = '';
+  for (const [cls, label, note] of checks())
+    list.append(el('li', { class: 'ck ' + cls }, el('span', { class: 'ic' }, { ok: '✓', bad: '✕', wait: '…', warn: '!' }[cls]),
+      el('div', {}, label, note ? el('small', {}, note) : '')));
+  if (st.full && st.full.local_ip) probeLan(st.full.local_ip);
+
+  const where = whereIsStove();
+  if (where === 'done') {
+    phase = 'done';
+    document.querySelectorAll('.card').forEach(c => { c.classList.add('done'); });
+    meta.steps.forEach((_, i) => { $('c-s' + i).classList.remove('off'); setStatus('s-st' + i, 'ok', 'Étape terminée.'); $('bar' + i).style.width = '100%'; });
+    $('c-checks').classList.add('done'); $('checks').textContent = ''; setStatus('checks-st', 'ok', 'Votre poêle est à jour.');
+    $('c-end').classList.remove('off');
+    report('done', 'TERMINÉ, poêle à jour ' + (st.fw ? (st.fw.version || '') + ' ' + (st.fw.commit || '') : ''), 4);
+    return;
+  }
+
+  const ready = checksPass();
+  if (phase === 'checks') {
+    setStatus('checks-st', ready ? 'ok' : '', ready ? 'Tout est bon : vous pouvez commencer.' : 'Le poêle n\'est pas encore prêt.');
+    if (ready) report('checks_ok', 'vérifications OK, prêt à commencer');
+    else report('checks_wait', 'pas prêt : ' + checks().filter(c => c[0] !== 'ok').map(c => c[1]).join(', '));
+    if (ready) { phase = 's'; $('c-checks').classList.add('done'); }
+  }
+  if (phase === 's' || phase === 'done') {
+    if (where !== stepIdx) { stepIdx = where; uploadOpenedAt = 0; }
+    meta.steps.forEach((_, i) => {
+      const card = $('c-s' + i);
+      if (i < stepIdx) { card.classList.remove('off'); card.classList.add('done'); setStatus('s-st' + i, 'ok', 'Étape terminée.'); $('bar' + i).style.width = '100%';
+        report('s' + i + ':ok', 'étape ' + (i + 1) + ' terminée (nouvelle mémoire prête)'); }
+      else if (i === stepIdx) {
+        card.classList.remove('off');
+        const [cls, text, small, pct, code] = stepStatus(i);
+        setStatus('s-st' + i, cls, text, small); $('bar' + i).style.width = pct + '%';
+        if (code) report('s' + i + ':' + code, 'étape ' + (i + 1) + ' : ' + text + (small ? ' (' + small + ')' : ''), code === 'error' ? 5 : 3);
+        // Ne laisser envoyer un fichier que si le poêle est prêt
+        const block = !ready && !uploadOpenedAt;
+        $('dl' + i).disabled = block; $('op' + i).disabled = block;
+      } else card.classList.add('off');
+    });
+  }
+}
+setInterval(render, 5000);   // fait passer « connecté » au rouge si le poêle se tait
+
+// ── Démarrage ───────────────────────────────────────────────────────────────
+(async () => {
+  try {
+    await loadBundle();
+    $('sub').textContent = 'Poêle ' + SERIAL + ' · ' + meta.steps.length + ' étape' + (meta.steps.length > 1 ? 's' : '') + ', environ 15 minutes';
+    buildSteps();
+    try { const c = JSON.parse(localStorage.getItem('woodmood_cfg') || 'null');
+      if (c && c.serial === SERIAL && c.pass) $('pw').value = c.pass; } catch (e) {}
+    $('b-login').onclick = login;
+    $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+  } catch (e) {
+    $('sub').innerHTML = ''; $('sub').append(el('span', { class: 'err' }, e.message));
+    document.querySelectorAll('.card').forEach(c => c.classList.add('off'));
+  }
+})();
+</script>
+</body>
+</html>
