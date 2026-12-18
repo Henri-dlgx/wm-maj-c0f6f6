@@ -44,6 +44,9 @@ ul.checks li:last-child{border:0}
 ol{padding-left:20px;margin:8px 0} ol li{margin:4px 0}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s}
+a.btn{display:inline-block;font-weight:600;border-radius:10px;padding:11px 16px;text-decoration:none;color:var(--acc);border:1px solid var(--line)}
+a.btn[aria-disabled=true]{opacity:.5;pointer-events:none}
+.addr{display:block;color:var(--mute);font:500 .85rem ui-monospace,Menlo,monospace;margin-top:4px}
 .foot{color:var(--mute);font-size:.8rem;text-align:center;margin-top:24px}
 .err{color:var(--bad)}
 </style>
@@ -66,7 +69,7 @@ ol{padding-left:20px;margin:8px 0} ol li{margin:4px 0}
   <!-- 2. Vérifications -->
   <section class="card off" id="c-checks">
     <h2><span class="num">2</span>Vérifications</h2>
-    <p>Avant de commencer, appuyez sur <b>Arrêt</b> dans l'application et attendez que le poêle soit froid.</p>
+    <p>Avant de commencer, mettez le poêle sur <b>Éteint</b> dans l'application (bouton d'état en haut) et attendez qu'il soit froid.</p>
     <ul class="checks" id="checks"></ul>
     <div id="checks-st"></div>
   </section>
@@ -97,7 +100,9 @@ ol{padding-left:20px;margin:8px 0} ol li{margin:4px 0}
 // ─────────────────────────────────────────────────────────────────────────────
 const BROKER = 'wss://pb666061.ala.eu-central-1.emqxsl.com:8084/mqtt';
 const MAX_TEMP = 100;          // le poêle refuse toute mise à jour à partir de 100 °C
-const FRESH_MS = 90000;        // status/full : toutes les 30 s (1 s sur certains poêles)
+const FRESH_MS = 90000;
+const COLD_START = 50;         // « Démarrage » en dessous de 50 °C = rien ne brûle
+const STATE_FR = { standby: 'Éteint', startup: 'Démarrage', auto: 'Automatique', cooldown: 'Refroidissement', fault: 'Défaut' };        // status/full : toutes les 30 s (1 s sur certains poêles)
 
 const $ = id => document.getElementById(id);
 const el = (t, a = {}, ...kids) => { const e = document.createElement(t);
@@ -217,12 +222,18 @@ function checks() {
   if (!f) return out;
   // Arrêt = system_state « standby » (l'app affiche « Éteint »). system_active reste
   // vrai à l'arrêt : il ne veut pas dire « en marche ».
-  const ss = f.system_state;
-  out.push(ss === 'standby' ? ['ok', 'Le poêle est à l\'arrêt'] :
-    ss === 'cooldown' ? ['bad', 'Le poêle est à l\'arrêt', 'Il refroidit : attendez qu\'il soit éteint.'] :
-    ss === 'fault' ? ['bad', 'Le poêle est à l\'arrêt', 'Le poêle est en défaut.'] :
-    ['bad', 'Le poêle est à l\'arrêt', 'Appuyez sur Arrêt dans l\'application.']);
-  const t = Number(f.stove_temp);
+  // Mêmes noms que le bouton d'état de l'application.
+  // Démarrage sur un poêle froid = rien ne brûle : le poêle accepte la mise à jour
+  // (sa propre règle : froid, pas de défaut, pas de chargement en cours).
+  const ss = f.system_state, t = Number(f.stove_temp);
+  const name = STATE_FR[ss] || ss || 'inconnu';
+  out.push(ss === 'standby' ? ['ok', 'Poêle éteint', 'État : ' + name] :
+    ss === 'startup' && t < COLD_START ? ['warn', 'Poêle éteint', 'État : ' + name + '. Le poêle est froid, la mise à jour peut se faire. Pour être tranquille, appuyez sur « Démarrage » dans l\'application et confirmez « Éteindre ».'] :
+    ss === 'startup' ? ['bad', 'Poêle éteint', 'État : ' + name + ' et ' + t + ' °C. Appuyez sur « Démarrage » dans l\'application pour éteindre, puis attendez qu\'il refroidisse.'] :
+    ss === 'auto' ? ['bad', 'Poêle éteint', 'État : ' + name + '. Appuyez sur « Automatique » dans l\'application pour passer en refroidissement, puis attendez « Éteint ».'] :
+    ss === 'cooldown' ? ['bad', 'Poêle éteint', 'État : ' + name + '. Attendez qu\'il passe à « Éteint ».'] :
+    ss === 'fault' ? ['bad', 'Poêle éteint', 'État : ' + name + '. Contactez WoodMood.'] :
+    ['bad', 'Poêle éteint', 'État : ' + name + '.']);
   out.push(t < MAX_TEMP ? ['ok', 'Le poêle est froid', t + ' °C'] :
     ['bad', 'Le poêle est froid', t + ' °C : attendez qu\'il descende sous ' + MAX_TEMP + ' °C.']);
   out.push(f.fault ? ['bad', 'Aucun défaut', f.fault_msg || 'Le poêle signale un défaut. Contactez WoodMood.'] : ['ok', 'Aucun défaut']);
@@ -258,7 +269,8 @@ function buildSteps() {
       el('h2', {}, el('span', { class: 'num' }, String(n)), s.label),
       el('ol', {},
         el('li', {}, 'Téléchargez le fichier : ', el('button', { class: 'ghost', id: 'dl' + i }, 'Télécharger')),
-        el('li', {}, 'Ouvrez la page du poêle : ', el('button', { class: 'ghost', id: 'op' + i }, 'Ouvrir la page du poêle')),
+        el('li', {}, 'Ouvrez la page du poêle : ', el('a', { class: 'btn ghost', id: 'op' + i, target: '_blank', rel: 'noopener' }, 'Ouvrir la page du poêle'),
+          el('small', { class: 'addr', id: 'addr' + i }, '')),
         el('li', {}, 'Le poêle demande un identifiant et un mot de passe : utilisez ceux-ci.'),
       ),
       el('div', { class: 'cred' },
@@ -283,10 +295,8 @@ function download(i) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   report('dl' + i, 'fichier ' + (i + 1) + ' téléchargé');
 }
-function openStove(i) {
-  const ip = st.full && st.full.local_ip;
-  if (!ip) return;
-  window.open('http://' + ip + '/update', '_blank', 'noopener');
+function openStove(i) {                       // le lien s'ouvre tout seul (vrai <a>) ; ici on note seulement
+  if (!$('op' + i).getAttribute('href')) return;
   uploadOpenedAt = Date.now();
   report('open' + i, 'page du poêle ouverte (étape ' + (i + 1) + ')');
 }
@@ -355,7 +365,14 @@ function render() {
     else report('checks_wait', 'pas prêt : ' + checks().filter(c => c[0] !== 'ok').map(c => c[1]).join(', '));
     if (ready) { phase = 's'; $('c-checks').classList.add('done'); }
   }
-  if (phase === 's' || phase === 'done') {
+  // Les étapes sont utilisables dès la connexion ; si le poêle n'est pas prêt, on le dit.
+  if (phase === 'checks' || phase === 's') {
+    const ip = st.full && st.full.local_ip;
+    meta.steps.forEach((_, i) => {
+      const a = $('op' + i);
+      if (ip) { a.href = 'http://' + ip + '/update'; a.removeAttribute('aria-disabled'); $('addr' + i).textContent = 'http://' + ip + '/update'; }
+      else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); $('addr' + i).textContent = 'Adresse du poêle pas encore connue…'; }
+    });
     if (where !== stepIdx) { stepIdx = where; uploadOpenedAt = 0; }
     meta.steps.forEach((_, i) => {
       const card = $('c-s' + i);
@@ -364,11 +381,10 @@ function render() {
       else if (i === stepIdx) {
         card.classList.remove('off');
         const [cls, text, small, pct, code] = stepStatus(i);
-        setStatus('s-st' + i, cls, text, small); $('bar' + i).style.width = pct + '%';
+        if (!ready && !uploadOpenedAt && !cls) setStatus('s-st' + i, 'warn', 'Le poêle n\'est pas encore prêt : voyez les vérifications ci-dessus avant d\'envoyer le fichier.');
+        else setStatus('s-st' + i, cls, text, small);
+        $('bar' + i).style.width = pct + '%';
         if (code) report('s' + i + ':' + code, 'étape ' + (i + 1) + ' : ' + text + (small ? ' (' + small + ')' : ''), code === 'error' ? 5 : 3);
-        // Ne laisser envoyer un fichier que si le poêle est prêt
-        const block = !ready && !uploadOpenedAt;
-        $('dl' + i).disabled = block; $('op' + i).disabled = block;
       } else card.classList.add('off');
     });
   }
