@@ -60,6 +60,13 @@ img.shot{display:block;width:100%;height:auto;margin-top:10px;border-radius:10px
 .mock label{color:#ccc;font-size:.8rem;margin:6px 0 2px} .mock-in{background:#1d1d1d;border:1px solid #555;border-radius:6px;padding:6px 8px;font-family:ui-monospace,Menlo,monospace}
 .mock-b{display:flex;justify-content:flex-end;gap:8px;margin-top:12px} .mock-b span{padding:5px 12px;border-radius:14px;border:1px solid #666}
 .mock-b .go{background:#8ab4f8;color:#111;border-color:#8ab4f8;font-weight:600}
+.spin{display:inline-block;width:16px;height:16px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;
+  animation:sp .8s linear infinite;vertical-align:-3px;margin-right:8px;opacity:.85}
+.ic .spin{margin:0}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+.note{border-left:4px solid var(--acc);background:var(--bg);border-radius:8px;padding:10px 12px;margin:0 0 12px}
+ol.howto small.remind{color:var(--acc);font-weight:600}
 .foot{color:var(--mute);font-size:.8rem;text-align:center;margin-top:24px}
 .err{color:var(--bad)}
 </style>
@@ -193,7 +200,7 @@ function login() {
   const pw = $('pw').value;
   if (!pw) { setStatus('login-st', 'bad', 'Entrez le mot de passe de l\'application.'); return; }
   $('b-login').disabled = true;
-  setStatus('login-st', '', 'Connexion…');
+  setStatus('login-st', '', 'Connexion…', '', true);
   if (client) try { client.end(true); } catch (e) {}
   prefix = 'WoodMood' + SERIAL;
   client = mqtt.connect(BROKER, { username: SERIAL + '-app', password: pw, protocolVersion: 5,
@@ -202,6 +209,7 @@ function login() {
   let firstConnect = true;
   client.on('connect', () => {
     client.subscribe([prefix + '/status/full', prefix + '/status/layout', prefix + '/status/firmware', prefix + '/status/ota']);
+    askLive();
     if (firstConnect) {
       firstConnect = false;
       setStatus('login-st', 'ok', 'Connecté.');
@@ -214,7 +222,10 @@ function login() {
   });
   client.on('message', (topic, buf) => {
     let j; try { j = JSON.parse(buf.toString()); } catch (e) { return; }
-    if (topic.endsWith('/status/full')) { st.full = j; st.fullAt = Date.now(); }
+    if (topic.endsWith('/status/full')) {
+      if (st.fullAt && Date.now() - st.fullAt > 25000) askLive();   // il vient de redémarrer : redemander le direct
+      st.full = j; st.fullAt = Date.now();
+    }
     else if (topic.endsWith('/status/layout')) { st.layout = j; st.layoutAt = Date.now(); }
     else if (topic.endsWith('/status/firmware')) st.fw = j;
     else if (topic.endsWith('/status/ota')) st.ota = j;
@@ -231,12 +242,19 @@ function login() {
     setStatus('login-st', 'bad', 'Pas de connexion à Internet ou au serveur WoodMood. Réessayez.'); } });
 }
 
+// Mode direct : le poêle envoie son état chaque seconde pendant 15 min (au lieu de
+// toutes les 30 s), comme quand l'application est ouverte. Non retenu, et le poêle
+// revient tout seul à 30 s. Renvoyé après chaque redémarrage du poêle.
+function askLive() {
+  if (client && client.connected) client.publish(prefix + '/cmd/live', '15', { qos: 1, retain: false });
+}
+
 // ── Vérifications ───────────────────────────────────────────────────────────
 function checks() {
   const f = st.full, fresh = f && Date.now() - st.fullAt < FRESH_MS;
   const out = [];
   out.push(fresh ? ['ok', 'Le poêle est connecté'] :
-    ['wait', 'Le poêle est connecté', "En attente de nouvelles du poêle (jusqu'à une minute). Vérifiez qu'il est allumé et branché."]);
+    ['wait', 'Le poêle est connecté', st.full ? "Le poêle ne répond plus depuis un moment. Vérifiez qu'il est allumé et branché." : 'On attend sa réponse : quelques secondes, parfois jusqu\'à 30 secondes.']);
   if (!f) return out;
   // Arrêt = system_state « standby » (l'app affiche « Éteint »). system_active reste
   // vrai à l'arrêt : il ne veut pas dire « en marche ».
@@ -286,6 +304,8 @@ function buildSteps() {
     const n = i + 3;
     box.append(el('section', { class: 'card off', id: 'c-s' + i },
       el('h2', {}, el('span', { class: 'num' }, String(n)), s.label),
+      el('div', { class: 'note' }, el('b', {}, 'Avant de commencer, lisez les points 3 à 6 ci-dessous en entier.'),
+        ' Une fois la page du poêle ouverte (point 2), elle s\'affiche dans un autre onglet et vous ne verrez plus ces explications.'),
       el('p', { class: 'lead' }, 'Gardez ces deux informations sous les yeux : la page du poêle va vous les demander.'),
       el('div', { class: 'cred' },
         el('span', {}, 'Identifiant'), el('code', {}, meta.ota_user), el('button', { class: 'ghost', 'data-copy': meta.ota_user }, 'Copier'),
@@ -295,6 +315,7 @@ function buildSteps() {
           el('small', {}, 'Il arrive dans le dossier « Téléchargements » sous le nom « ' + s.name + ' ».')),
         el('li', {}, el('b', {}, 'Ouvrez la page du poêle : '), el('a', { class: 'btn', id: 'op' + i, target: '_blank', rel: 'noopener' }, 'Ouvrir la page du poêle'),
           el('small', { class: 'addr', id: 'addr' + i }, ''),
+          el('small', { class: 'remind' }, 'Vous avez lu les points 3 à 6 ? Sinon, lisez-les d\'abord.'),
           el('small', {}, 'Elle s\'ouvre dans un nouvel onglet. Le navigateur écrit « Non sécurisé » ou « Not Secure » en haut : c\'est normal, c\'est votre poêle.')),
         el('li', {}, el('b', {}, 'Une petite fenêtre demande un identifiant et un mot de passe. '),
           'Recopiez ceux du cadre ci-dessus (boutons « Copier », puis coller), et validez.',
@@ -367,8 +388,10 @@ function stepStatus(i) {
 }
 
 // ── Affichage ───────────────────────────────────────────────────────────────
-function setStatus(id, cls, text, small) {
-  const d = $(id); d.className = 'status ' + (cls || ''); d.textContent = text;
+function setStatus(id, cls, text, small, spin) {
+  const d = $(id); d.className = 'status ' + (cls || ''); d.textContent = '';
+  if (spin) d.append(el('i', { class: 'spin' }));
+  d.append(text);
   if (small) d.append(el('small', {}, small));
 }
 
@@ -377,7 +400,7 @@ function render() {
   // Vérifications
   const list = $('checks'); list.textContent = '';
   for (const [cls, label, note] of checks())
-    list.append(el('li', { class: 'ck ' + cls }, el('span', { class: 'ic' }, { ok: '✓', bad: '✕', wait: '…', warn: '!' }[cls]),
+    list.append(el('li', { class: 'ck ' + cls }, cls === 'wait' ? el('span', { class: 'ic' }, el('i', { class: 'spin' })) : el('span', { class: 'ic' }, { ok: '✓', bad: '✕', warn: '!' }[cls]),
       el('div', {}, label, note ? el('small', {}, note) : '')));
   if (st.full && st.full.local_ip) probeLan(st.full.local_ip);
 
@@ -394,7 +417,8 @@ function render() {
 
   const ready = checksPass();
   if (phase === 'checks') {
-    setStatus('checks-st', ready ? 'ok' : '', ready ? 'Tout est bon : vous pouvez commencer.' : 'Le poêle n\'est pas encore prêt.');
+    if (!st.full) setStatus('checks-st', '', 'Connexion au poêle en cours…', '', true);
+    else setStatus('checks-st', ready ? 'ok' : '', ready ? 'Tout est bon : vous pouvez commencer.' : 'Le poêle n\'est pas encore prêt.');
     if (ready) report('checks_ok', 'vérifications OK, prêt à commencer');
     else report('checks_wait', 'pas prêt : ' + checks().filter(c => c[0] !== 'ok').map(c => c[1]).join(', '));
     if (ready) { phase = 's'; $('c-checks').classList.add('done'); }
@@ -417,7 +441,7 @@ function render() {
         card.classList.remove('off');
         const [cls, text, small, pct, code] = stepStatus(i);
         if (!ready && !uploadOpenedAt && !cls) setStatus('s-st' + i, 'warn', 'Le poêle n\'est pas encore prêt : voyez les vérifications ci-dessus avant d\'envoyer le fichier.');
-        else setStatus('s-st' + i, cls, text, small);
+        else setStatus('s-st' + i, cls, text, small, cls === 'warn' || !!uploadOpenedAt);
         $('bar' + i).style.width = pct + '%';
         if (code) report('s' + i + ':' + code, 'étape ' + (i + 1) + ' : ' + text + (small ? ' (' + small + ')' : ''), code === 'error' ? 5 : 3);
       } else card.classList.add('off');
