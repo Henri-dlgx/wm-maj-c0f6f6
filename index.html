@@ -382,7 +382,16 @@ function stepStatus(i) {
     if (L.step === 'writing' || L.step === 'rebooting') return ['warn', LAYOUT_FR[L.step], L.msg, 85, L.step];
     if (L.step === 'waiting') return ['warn', 'Fichier installé. Le poêle prépare sa nouvelle mémoire (3 à 6 minutes)…', L.msg, 25, 'installed'];
   }
-  if (uploadOpenedAt && silent) return ['warn', 'Le poêle redémarre… (1 à 3 minutes)', '', 20, 'rebooting_after_upload'];
+  if (uploadOpenedAt && silent) {
+    // Après un redémarrage, le poêle doit se reconnecter au serveur : souvent 1 à 3 min,
+    // parfois bien plus selon la box. On affiche le temps écoulé pour rassurer.
+    const since = Math.max(st.fullAt || 0, uploadOpenedAt), m = Math.floor((Date.now() - since) / 60000);
+    const t = m < 1 ? 'moins d\'une minute' : m + ' min';
+    return ['warn', 'Le poêle redémarre et se reconnecte… (' + t + ')',
+      m < 3 ? 'En général 1 à 3 minutes.' :
+      m < 15 ? 'C\'est plus long que d\'habitude, mais cela peut prendre jusqu\'à 15 minutes selon votre box. Ne débranchez rien et laissez cette page ouverte.' :
+      'Toujours rien après 15 minutes. Ne débranchez pas le poêle et contactez WoodMood.', 20, m < 15 ? 'rebooting_after_upload' : 'reconnect_slow'];
+  }
   if (uploadOpenedAt) return ['', 'En attente de l\'envoi du fichier depuis la page du poêle.', '', 8];
   return ['', 'Pas encore commencé.', '', 0];
 }
