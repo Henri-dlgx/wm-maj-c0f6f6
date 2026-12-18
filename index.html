@@ -75,6 +75,9 @@ label.readok input{width:22px;height:22px;accent-color:var(--acc)}
 a.btn.locked{opacity:.45}
 .shake{animation:shk .5s;color:var(--bad)!important;font-weight:600}
 @keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.help{border-radius:12px;padding:12px 14px;margin:0 0 14px;background:var(--okbg);border:1px solid var(--ok)}
+.help a,.foot a{color:var(--acc);font-weight:700;white-space:nowrap}
+.mock-b .ring{outline:3px solid #e53935;outline-offset:3px}
 .foot{color:var(--mute);font-size:.8rem;text-align:center;margin-top:24px}
 .err{color:var(--bad)}
 </style>
@@ -88,6 +91,8 @@ a.btn.locked{opacity:.45}
     <b>À faire sur un ordinateur</b> (portable ou fixe), pas sur un téléphone ni une tablette.
     L'ordinateur doit être connecté au <b>même Wi-Fi que le poêle</b> (votre box), et rester allumé pendant environ 15 minutes.
   </div>
+
+  <div class="help" id="help" hidden></div>
 
   <!-- 1. Connexion -->
   <section class="card" id="c-login">
@@ -117,7 +122,7 @@ a.btn.locked{opacity:.45}
   </section>
 
   <p class="foot">Gardez cette page ouverte pendant toute la mise à jour.<br>
-    Un souci ? Ne débranchez pas le poêle et contactez WoodMood.</p>
+    Un souci ? Ne débranchez pas le poêle et <span id="foot-help">contactez WoodMood</span>.</p>
 </main>
 
 <script src="https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js"></script>
@@ -301,6 +306,17 @@ async function probeLan(ip) {
   render();
 }
 
+// ── Aide : numéro de téléphone (dans le paquet chiffré, pas dans la page) ────
+const callUs = () => meta && meta.phone ? 'appelez WoodMood au ' + meta.phone : 'contactez WoodMood';
+function showHelp() {
+  if (!meta.phone) return;
+  const tel = 'tel:' + meta.phone.replace(/[^+0-9]/g, '');
+  const h = $('help'); h.hidden = false; h.textContent = '';
+  h.append(el('b', {}, 'Besoin d\'aide ? '), 'Si quelque chose ne marche pas ou si vous avez un doute, appelez-nous : ',
+    el('a', { href: tel }, meta.phone), '. Ne débranchez rien en attendant.');
+  $('foot-help').textContent = ''; $('foot-help').append('appelez-nous au ', el('a', { href: tel }, meta.phone));
+}
+
 // ── Étapes ──────────────────────────────────────────────────────────────────
 const LAYOUT_FR = { waiting: 'En attente', copying: 'Copie en cours', writing: 'Écriture de la nouvelle mémoire : ne débranchez surtout pas',
   rebooting: 'Redémarrage', done: 'Terminé', report: 'Normal', dry_run_ok: 'Essai réussi', refused: 'Refusé', failed: 'Échec' };
@@ -323,13 +339,15 @@ function buildSteps() {
       el('p', { class: 'lead' }, 'La page du poêle s\'ouvrira dans un autre onglet. Lisez bien ces 4 points avant, vous ne les verrez plus là-bas.'),
       el('ol', { class: 'howto' },
         el('li', {}, el('b', {}, 'Une petite fenêtre vous demande un identifiant et un mot de passe. '),
-          'Ils sont écrits juste sous le bouton orange « Ouvrir la page du poêle », plus bas. Astuce : notez-les sur un papier avant.',
+          'Ils sont écrits juste sous le bouton orange « Ouvrir la page du poêle », plus bas. Astuce : notez-les sur un papier avant. ',
+          'Remplissez les deux cases, puis ', el('b', {}, 'cliquez sur « Se connecter »'), ' (ou « Sign in »).',
           el('div', { class: 'mock' },
             el('div', { class: 'mock-t' }, 'Se connecter'),
             el('div', { class: 'mock-s' }, 'http://' + ((st.full && st.full.local_ip) || '192.168.x.x')),
             el('label', {}, 'Nom d\'utilisateur'), el('div', { class: 'mock-in' }, meta.ota_user),
             el('label', {}, 'Mot de passe'), el('div', { class: 'mock-in' }, '••••••••••••'),
-            el('div', { class: 'mock-b' }, el('span', {}, 'Annuler'), el('span', { class: 'go' }, 'Se connecter')))),
+            el('div', { class: 'mock-b' }, el('span', {}, 'Annuler'), el('span', { class: 'go ring' }, 'Se connecter'))),
+          el('small', { class: 'remind' }, 'N\'oubliez pas de cliquer sur « Se connecter » une fois les deux cases remplies.')),
         el('li', {}, el('b', {}, 'Cliquez sur « Choose File » '), '(ou « Choisir un fichier »). Repère ① sur l\'image.',
           shot('a-choisir.jpg', 'Page du poêle : bouton Choose File')),
         el('li', {}, el('b', {}, 'Choisissez le fichier « ' + s.name + ' », '), 'dans « Téléchargements » ②, puis cliquez sur « Ouvrir » ③.',
@@ -392,7 +410,7 @@ function stepStatus(i) {
   const isLast = i === meta.steps.length - 1, isLayoutStep = !isLast;
   if (isLayoutStep && L && L.build === 'layout') {
     if (L.step === 'refused' || L.step === 'failed')
-      return ['bad', 'La mise à jour s\'est arrêtée, sans rien abîmer : le poêle fonctionne comme avant. Ne débranchez rien et contactez WoodMood.', '', 100, 'error'];
+      return ['bad', 'La mise à jour s\'est arrêtée, sans rien abîmer : le poêle fonctionne comme avant. Ne débranchez rien et ' + callUs() + '.', '', 100, 'error'];
     if (L.step === 'copying') return ['warn', 'Le poêle installe la mise à jour… (' + (L.pct || 0) + ' %)', 'Ne débranchez rien. Le poêle va redémarrer plusieurs fois, c\'est normal.', 30 + (L.pct || 0) * 0.3, 'copying'];
     if (L.step === 'writing' || L.step === 'rebooting') return ['warn', 'Le poêle termine l\'installation et redémarre…', 'Surtout, ne débranchez pas le poêle.', 85, L.step];
     if (L.step === 'waiting') return ['warn', 'Fichier bien reçu ! Le poêle installe la mise à jour…', 'Cela prend quelques minutes. Le poêle va redémarrer plusieurs fois, c\'est normal.', 25, 'installed'];
@@ -405,7 +423,7 @@ function stepStatus(i) {
     return ['warn', 'Le poêle redémarre… (' + t + ')',
       m < 3 ? 'C\'est normal. Laissez cette page ouverte.' :
       m < 15 ? 'C\'est un peu long, mais cela peut prendre jusqu\'à 15 minutes. Ne débranchez rien et laissez cette page ouverte.' :
-      'Toujours rien après 15 minutes. Ne débranchez pas le poêle et contactez WoodMood.', 20, m < 15 ? 'rebooting_after_upload' : 'reconnect_slow'];
+      'Toujours rien après 15 minutes. Ne débranchez pas le poêle et ' + callUs() + '.', 20, m < 15 ? 'rebooting_after_upload' : 'reconnect_slow'];
   }
   if (uploadOpenedAt) return ['', 'Quand vous aurez cliqué sur « Upload & Flash », cette page suivra l\'installation toute seule.', '', 8];
   return ['', 'Pas encore commencé.', '', 0];
@@ -482,6 +500,7 @@ setInterval(render, 5000);   // fait passer « connecté » au rouge si le poêl
     await loadBundle();
     $('sub').textContent = 'Poêle ' + SERIAL + ' · ' + meta.steps.length + ' étape' + (meta.steps.length > 1 ? 's' : '') + ', environ 15 minutes';
     buildSteps();
+    showHelp();
     // Téléphone ou tablette : on le dit clairement (le fichier ne peut pas être envoyé depuis un téléphone simplement).
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   if (mobile) { $('pc').classList.add('stop'); $('pc').innerHTML = '<b>Vous êtes sur un téléphone ou une tablette.</b> Cette mise à jour doit se faire sur un <b>ordinateur</b> (portable ou fixe) connecté au même Wi-Fi que le poêle. Ouvrez ce même lien sur un ordinateur.'; }
