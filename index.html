@@ -44,9 +44,22 @@ ul.checks li:last-child{border:0}
 ol{padding-left:20px;margin:8px 0} ol li{margin:4px 0}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s}
-a.btn{display:inline-block;font-weight:600;border-radius:10px;padding:11px 16px;text-decoration:none;color:var(--acc);border:1px solid var(--line)}
+a.btn{display:inline-block;font-weight:600;border-radius:10px;padding:11px 16px;text-decoration:none;background:var(--acc);color:#fff}
+a.btn:hover{background:var(--acc2)}
 a.btn[aria-disabled=true]{opacity:.5;pointer-events:none}
 .addr{display:block;color:var(--mute);font:500 .85rem ui-monospace,Menlo,monospace;margin-top:4px}
+.pc{border-radius:12px;padding:12px 14px;margin:0 0 14px;background:var(--warnbg);color:var(--ink);border:1px solid var(--warn)}
+.pc.stop{background:var(--badbg);border-color:var(--bad);font-size:1.05rem}
+.lead{margin:0 0 4px;color:var(--mute)}
+ol.howto{padding-left:22px;margin:12px 0}
+ol.howto>li{margin:0 0 18px}
+ol.howto small{display:block;color:var(--mute);margin-top:4px}
+img.shot{display:block;width:100%;height:auto;margin-top:10px;border-radius:10px;border:1px solid var(--line)}
+.mock{max-width:340px;margin-top:10px;background:#2b2b2b;color:#eee;border-radius:12px;padding:14px 16px;font-size:.9rem;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.mock-t{font-weight:700;font-size:1rem} .mock-s{color:#aaa;font-size:.8rem;margin-bottom:8px}
+.mock label{color:#ccc;font-size:.8rem;margin:6px 0 2px} .mock-in{background:#1d1d1d;border:1px solid #555;border-radius:6px;padding:6px 8px;font-family:ui-monospace,Menlo,monospace}
+.mock-b{display:flex;justify-content:flex-end;gap:8px;margin-top:12px} .mock-b span{padding:5px 12px;border-radius:14px;border:1px solid #666}
+.mock-b .go{background:#8ab4f8;color:#111;border-color:#8ab4f8;font-weight:600}
 .foot{color:var(--mute);font-size:.8rem;text-align:center;margin-top:24px}
 .err{color:var(--bad)}
 </style>
@@ -55,6 +68,11 @@ a.btn[aria-disabled=true]{opacity:.5;pointer-events:none}
 <main>
   <h1>Mise à jour de votre poêle</h1>
   <p class="sub" id="sub">Chargement…</p>
+
+  <div class="pc" id="pc">
+    <b>À faire sur un ordinateur</b> (portable ou fixe), pas sur un téléphone ni une tablette.
+    L'ordinateur doit être connecté au <b>même Wi-Fi que le poêle</b> (votre box), et rester allumé pendant environ 15 minutes.
+  </div>
 
   <!-- 1. Connexion -->
   <section class="card" id="c-login">
@@ -239,9 +257,9 @@ function checks() {
   out.push(f.fault ? ['bad', 'Aucun défaut', f.fault_msg || 'Le poêle signale un défaut. Contactez WoodMood.'] : ['ok', 'Aucun défaut']);
   const ip = f.local_ip;
   out.push(ip && ip !== '0.0.0.0' ? ['ok', 'Adresse du poêle trouvée', ip] : ['bad', 'Adresse du poêle trouvée', 'Le poêle n\'a pas donné son adresse.']);
-  if (st.lanOk === true) out.push(['ok', 'Cet appareil voit le poêle', 'Même réseau Wi-Fi']);
-  else if (st.lanOk === false) out.push(['warn', 'Cet appareil voit le poêle', 'Pas sûr. Connectez cet appareil au même Wi-Fi que le poêle. Si Chrome demande l\'accès au réseau local, acceptez.']);
-  else out.push(['wait', 'Cet appareil voit le poêle', 'Vérification…']);
+  if (st.lanOk === true) out.push(['ok', 'Cet ordinateur voit le poêle', 'Même réseau Wi-Fi']);
+  else if (st.lanOk === false) out.push(['warn', 'Cet ordinateur voit le poêle', 'Pas pu vérifier. Ça arrive souvent et ce n\'est pas grave : si cet ordinateur est connecté au même Wi-Fi (la même box) que le poêle, continuez. Si le navigateur demande l\'accès aux « appareils du réseau local », acceptez.']);
+  else out.push(['wait', 'Cet ordinateur voit le poêle', 'Vérification…']);
   return out;
 }
 const checksPass = () => checks().length >= 5 && checks().every(c => c[0] === 'ok' || c[0] === 'warn');
@@ -263,29 +281,45 @@ const LAYOUT_FR = { waiting: 'En attente', copying: 'Copie en cours', writing: '
 
 function buildSteps() {
   const box = $('steps');
+  const shot = (src, alt) => el('img', { class: 'shot', src: 'img/' + src, alt });
   meta.steps.forEach((s, i) => {
     const n = i + 3;
     box.append(el('section', { class: 'card off', id: 'c-s' + i },
       el('h2', {}, el('span', { class: 'num' }, String(n)), s.label),
-      el('ol', {},
-        el('li', {}, 'Téléchargez le fichier : ', el('button', { class: 'ghost', id: 'dl' + i }, 'Télécharger')),
-        el('li', {}, 'Ouvrez la page du poêle : ', el('a', { class: 'btn ghost', id: 'op' + i, target: '_blank', rel: 'noopener' }, 'Ouvrir la page du poêle'),
-          el('small', { class: 'addr', id: 'addr' + i }, '')),
-        el('li', {}, 'Le poêle demande un identifiant et un mot de passe : utilisez ceux-ci.'),
-      ),
+      el('p', { class: 'lead' }, 'Gardez ces deux informations sous les yeux : la page du poêle va vous les demander.'),
       el('div', { class: 'cred' },
         el('span', {}, 'Identifiant'), el('code', {}, meta.ota_user), el('button', { class: 'ghost', 'data-copy': meta.ota_user }, 'Copier'),
         el('span', {}, 'Mot de passe'), el('code', {}, meta.ota_pass), el('button', { class: 'ghost', 'data-copy': meta.ota_pass }, 'Copier')),
-      el('ol', { start: '4' },
-        el('li', {}, 'Choisissez le fichier « ' + s.name + ' » (dans Téléchargements), puis appuyez sur ', el('b', {}, 'Upload & Flash'), '.'),
-        el('li', {}, 'Revenez sur cette page : elle suit le poêle toute seule.')),
+      el('ol', { class: 'howto' },
+        el('li', {}, el('b', {}, 'Téléchargez le fichier : '), el('button', { id: 'dl' + i }, 'Télécharger'),
+          el('small', {}, 'Il arrive dans le dossier « Téléchargements » sous le nom « ' + s.name + ' ».')),
+        el('li', {}, el('b', {}, 'Ouvrez la page du poêle : '), el('a', { class: 'btn', id: 'op' + i, target: '_blank', rel: 'noopener' }, 'Ouvrir la page du poêle'),
+          el('small', { class: 'addr', id: 'addr' + i }, ''),
+          el('small', {}, 'Elle s\'ouvre dans un nouvel onglet. Le navigateur écrit « Non sécurisé » ou « Not Secure » en haut : c\'est normal, c\'est votre poêle.')),
+        el('li', {}, el('b', {}, 'Une petite fenêtre demande un identifiant et un mot de passe. '),
+          'Recopiez ceux du cadre ci-dessus (boutons « Copier », puis coller), et validez.',
+          el('div', { class: 'mock' },
+            el('div', { class: 'mock-t' }, 'Se connecter'),
+            el('div', { class: 'mock-s' }, 'http://' + ((st.full && st.full.local_ip) || '192.168.x.x')),
+            el('label', {}, 'Nom d\'utilisateur'), el('div', { class: 'mock-in' }, meta.ota_user),
+            el('label', {}, 'Mot de passe'), el('div', { class: 'mock-in' }, '••••••••••••'),
+            el('div', { class: 'mock-b' }, el('span', {}, 'Annuler'), el('span', { class: 'go' }, 'Se connecter')))),
+        el('li', {}, el('b', {}, 'Cliquez sur « Choose File » '), '(ou « Choisir un fichier »). ① sur l\'image.',
+          shot('a-choisir.jpg', 'Page du poêle : bouton Choose File')),
+        el('li', {}, el('b', {}, 'Choisissez le fichier « ' + s.name + ' » '), 'dans « Téléchargements » ②, puis cliquez sur « Ouvrir » (ou « Open ») ③.',
+          s.name.indexOf('etape2') > 0 ? el('small', {}, 'Attention : cette fois c\'est le fichier qui finit par « etape2 ».') : '',
+          shot('b-fichier.jpg', 'Choix du fichier WoodMood puis Ouvrir')),
+        el('li', {}, el('b', {}, 'Cliquez sur le gros bouton rouge « Upload & Flash » ④. '),
+          'Le nom du fichier doit être écrit à côté de « Choose File ». N\'éteignez rien pendant l\'envoi (environ une minute).',
+          shot('c-envoyer.jpg', 'Bouton Upload & Flash')),
+        el('li', {}, el('b', {}, 'Revenez sur cet onglet. '), 'Cette page suit le poêle toute seule et vous dit quand c\'est fini.')),
       el('div', { class: 'bar' }, el('i', { id: 'bar' + i })),
       el('div', { id: 's-st' + i })));
     $('dl' + i).onclick = () => download(i);
     $('op' + i).onclick = () => openStove(i);
   });
   box.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copié'; setTimeout(() => b.textContent = 'Copier', 1500); } catch (e) {}
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copié ✓'; setTimeout(() => b.textContent = 'Copier', 1500); } catch (e) {}
   });
 }
 
@@ -370,7 +404,8 @@ function render() {
     const ip = st.full && st.full.local_ip;
     meta.steps.forEach((_, i) => {
       const a = $('op' + i);
-      if (ip) { a.href = 'http://' + ip + '/update'; a.removeAttribute('aria-disabled'); $('addr' + i).textContent = 'http://' + ip + '/update'; }
+      if (ip) { a.href = 'http://' + ip + '/update'; a.removeAttribute('aria-disabled'); $('addr' + i).textContent = 'Adresse : http://' + ip + '/update';
+        document.querySelectorAll('.mock-s').forEach(m => m.textContent = 'http://' + ip); }
       else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); $('addr' + i).textContent = 'Adresse du poêle pas encore connue…'; }
     });
     if (where !== stepIdx) { stepIdx = where; uploadOpenedAt = 0; }
@@ -397,6 +432,9 @@ setInterval(render, 5000);   // fait passer « connecté » au rouge si le poêl
     await loadBundle();
     $('sub').textContent = 'Poêle ' + SERIAL + ' · ' + meta.steps.length + ' étape' + (meta.steps.length > 1 ? 's' : '') + ', environ 15 minutes';
     buildSteps();
+    // Téléphone ou tablette : on le dit clairement (le fichier ne peut pas être envoyé depuis un téléphone simplement).
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  if (mobile) { $('pc').classList.add('stop'); $('pc').innerHTML = '<b>Vous êtes sur un téléphone ou une tablette.</b> Cette mise à jour doit se faire sur un <b>ordinateur</b> (portable ou fixe) connecté au même Wi-Fi que le poêle. Ouvrez ce même lien sur un ordinateur.'; }
     try { const c = JSON.parse(localStorage.getItem('woodmood_cfg') || 'null');
       if (c && c.serial === SERIAL && c.pass) $('pw').value = c.pass; } catch (e) {}
     $('b-login').onclick = login;
