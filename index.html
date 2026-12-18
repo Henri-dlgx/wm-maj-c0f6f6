@@ -75,7 +75,11 @@ label.readok input{width:22px;height:22px;accent-color:var(--acc)}
 a.btn.locked{opacity:.45}
 .shake{animation:shk .5s;color:var(--bad)!important;font-weight:600}
 @keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
-.help{border-radius:12px;padding:12px 14px;margin:0 0 14px;background:var(--okbg);border:1px solid var(--ok)}
+.help{position:fixed;right:16px;bottom:16px;z-index:20;max-width:290px;border-radius:14px;padding:12px 16px;background:var(--card);
+  border:2px solid var(--acc);box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:.9rem;line-height:1.35}
+.help .tel{display:block;font-size:1.35rem;margin:2px 0}
+@media (max-width:640px){.help{left:16px;max-width:none}}
+main{padding-bottom:140px}
 .help a,.foot a{color:var(--acc);font-weight:700;white-space:nowrap}
 .mock-b .ring{outline:3px solid #e53935;outline-offset:3px}
 .foot{color:var(--mute);font-size:.8rem;text-align:center;margin-top:24px}
@@ -312,8 +316,8 @@ function showHelp() {
   if (!meta.phone) return;
   const tel = 'tel:' + meta.phone.replace(/[^+0-9]/g, '');
   const h = $('help'); h.hidden = false; h.textContent = '';
-  h.append(el('b', {}, 'Besoin d\'aide ? '), 'Si quelque chose ne marche pas ou si vous avez un doute, appelez-nous : ',
-    el('a', { href: tel }, meta.phone), '. Ne débranchez rien en attendant.');
+  h.append(el('b', {}, 'Un problème ? Appelez-nous :'), el('a', { class: 'tel', href: tel }, meta.phone),
+    el('span', {}, 'Ne débranchez rien en attendant.'));
   $('foot-help').textContent = ''; $('foot-help').append('appelez-nous au ', el('a', { href: tel }, meta.phone));
 }
 
@@ -393,11 +397,19 @@ function openStove(i) {                       // le lien s'ouvre tout seul (vrai
 // « Terminé » = le poêle annonce (status/ota) le numéro de build de la dernière
 // étape. Sans numéro dans le paquet : ancien critère (release sur app3M).
 // meta.all_steps (lien de test) : l'étape 1 s'affiche même si le poêle est déjà en app3M.
+// Terminé = build de la dernière partie ET (s'il y a 2 parties) la nouvelle disposition
+// confirmée. Si le fichier 2 a été envoyé avant le 1, le poêle a la bonne version mais
+// l'ancienne disposition : on le dit et on refait la partie 1.
+let wrongOrder = false;
 function whereIsStove() {
   const L = st.layout, n = meta.steps.length, last = meta.steps[n - 1];
-  const otaBuild = st.ota ? Number(st.ota.build) : 0;
-  if (last.build) { if (otaBuild >= last.build) return 'done'; }
-  else if (L && L.table === 'app3M' && L.build === 'release' && !meta.all_steps) return 'done';
+  const otaBuild = st.ota ? Number(st.ota.build) : 0, big = !!(L && L.table === 'app3M');
+  wrongOrder = false;
+  if (last.build && otaBuild >= last.build) {
+    if (n === 1 || big) return 'done';
+    if (L) { wrongOrder = true; return 0; }
+  }
+  if (!last.build && big && L.build === 'release' && !meta.all_steps) return 'done';
   if (n === 1) return 0;
   if (L && L.build === 'layout' && L.ready) return 1;          // image de l'étape 1 en place, mémoire prête
   if (L && L.table === 'app3M' && !meta.all_steps) return 1;   // déjà la grande mémoire : étape 1 inutile
@@ -406,6 +418,8 @@ function whereIsStove() {
 
 function stepStatus(i) {
   const L = st.layout, f = st.full;
+  if (i === 0 && wrongOrder)
+    return ['bad', 'Le fichier envoyé était celui de la partie 2. Ce n\'est pas grave, rien n\'est abîmé : recommencez cette partie 1 avec le fichier qui finit par « etape1 ».', '', 0, 'wrong_order'];
   const silent = !f || Date.now() - st.fullAt > 25000;
   const isLast = i === meta.steps.length - 1, isLayoutStep = !isLast;
   if (isLayoutStep && L && L.build === 'layout') {
