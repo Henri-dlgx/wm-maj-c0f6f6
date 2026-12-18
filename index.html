@@ -67,6 +67,14 @@ img.shot{display:block;width:100%;height:auto;margin-top:10px;border-radius:10px
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
 .note{border-left:4px solid var(--acc);background:var(--bg);border-radius:8px;padding:10px 12px;margin:0 0 12px}
 ol.howto small.remind{color:var(--acc);font-weight:600}
+.card h3{font-size:1rem;margin:20px 0 8px;display:flex;align-items:center;gap:8px}
+.sn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--acc);color:#fff;font-size:.8rem;font-weight:700}
+small.hint{display:block;color:var(--mute);margin-top:6px}
+label.readok{display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:600;color:var(--ink);padding:12px 14px;border:2px dashed var(--acc);border-radius:10px;margin:0 0 12px;cursor:pointer}
+label.readok input{width:22px;height:22px;accent-color:var(--acc)}
+a.btn.locked{opacity:.45}
+.shake{animation:shk .5s;color:var(--bad)!important;font-weight:600}
+@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 .foot{color:var(--mute);font-size:.8rem;text-align:center;margin-top:24px}
 .err{color:var(--bad)}
 </style>
@@ -93,7 +101,7 @@ ol.howto small.remind{color:var(--acc);font-weight:600}
 
   <!-- 2. Vérifications -->
   <section class="card off" id="c-checks">
-    <h2><span class="num">2</span>Vérifications</h2>
+    <h2><span class="num">2</span>Le poêle est-il prêt ?</h2>
     <p>Avant de commencer, mettez le poêle sur <b>Éteint</b> dans l'application (bouton d'état en haut) et attendez qu'il soit froid.</p>
     <ul class="checks" id="checks"></ul>
     <div id="checks-st"></div>
@@ -253,8 +261,8 @@ function askLive() {
 function checks() {
   const f = st.full, fresh = f && Date.now() - st.fullAt < FRESH_MS;
   const out = [];
-  out.push(fresh ? ['ok', 'Le poêle est connecté'] :
-    ['wait', 'Le poêle est connecté', st.full ? "Le poêle ne répond plus depuis un moment. Vérifiez qu'il est allumé et branché." : 'On attend sa réponse : quelques secondes, parfois jusqu\'à 30 secondes.']);
+  out.push(fresh ? ['ok', 'Le poêle répond'] :
+    ['wait', 'Le poêle répond', st.full ? "Le poêle ne répond plus depuis un moment. Vérifiez qu'il est allumé et branché." : 'On attend sa réponse : quelques secondes, parfois jusqu\'à 30 secondes.']);
   if (!f) return out;
   // Arrêt = system_state « standby » (l'app affiche « Éteint »). system_active reste
   // vrai à l'arrêt : il ne veut pas dire « en marche ».
@@ -270,11 +278,11 @@ function checks() {
     ss === 'cooldown' ? ['bad', 'Poêle éteint', 'État : ' + name + '. Attendez qu\'il passe à « Éteint ».'] :
     ss === 'fault' ? ['bad', 'Poêle éteint', 'État : ' + name + '. Contactez WoodMood.'] :
     ['bad', 'Poêle éteint', 'État : ' + name + '.']);
-  out.push(t < MAX_TEMP ? ['ok', 'Le poêle est froid', t + ' °C'] :
-    ['bad', 'Le poêle est froid', t + ' °C : attendez qu\'il descende sous ' + MAX_TEMP + ' °C.']);
-  out.push(f.fault ? ['bad', 'Aucun défaut', f.fault_msg || 'Le poêle signale un défaut. Contactez WoodMood.'] : ['ok', 'Aucun défaut']);
+  out.push(t < MAX_TEMP ? ['ok', 'Le poêle est froid'] :
+    ['bad', 'Le poêle est froid', 'Il fait encore ' + t + ' °C. Attendez qu\'il refroidisse (moins de ' + MAX_TEMP + ' °C).']);
+  out.push(f.fault ? ['bad', 'Aucun problème signalé', 'Le poêle signale un problème. Contactez WoodMood.'] : ['ok', 'Aucun problème signalé']);
   const ip = f.local_ip;
-  out.push(ip && ip !== '0.0.0.0' ? ['ok', 'Adresse du poêle trouvée', ip] : ['bad', 'Adresse du poêle trouvée', 'Le poêle n\'a pas donné son adresse.']);
+  out.push(ip && ip !== '0.0.0.0' ? ['ok', 'Le poêle est trouvé sur votre réseau'] : ['bad', 'Le poêle est trouvé sur votre réseau', 'Pas encore. Patientez une minute.']);
   if (st.lanOk === true) out.push(['ok', 'Cet ordinateur voit le poêle', 'Même réseau Wi-Fi']);
   else if (st.lanOk === false) out.push(['warn', 'Cet ordinateur voit le poêle', 'Pas pu vérifier. Ça arrive souvent et ce n\'est pas grave : si cet ordinateur est connecté au même Wi-Fi (la même box) que le poêle, continuez. Si le navigateur demande l\'accès aux « appareils du réseau local », acceptez.']);
   else out.push(['wait', 'Cet ordinateur voit le poêle', 'Vérification…']);
@@ -298,46 +306,53 @@ const LAYOUT_FR = { waiting: 'En attente', copying: 'Copie en cours', writing: '
   rebooting: 'Redémarrage', done: 'Terminé', report: 'Normal', dry_run_ok: 'Essai réussi', refused: 'Refusé', failed: 'Échec' };
 
 function buildSteps() {
-  const box = $('steps');
+  const box = $('steps'), N = meta.steps.length;
   const shot = (src, alt) => el('img', { class: 'shot', src: 'img/' + src, alt });
   meta.steps.forEach((s, i) => {
     const n = i + 3;
+    const title = N > 1 ? 'Mise à jour : partie ' + (i + 1) + ' sur ' + N : 'Mise à jour';
     box.append(el('section', { class: 'card off', id: 'c-s' + i },
-      el('h2', {}, el('span', { class: 'num' }, String(n)), s.label),
-      el('div', { class: 'note' }, el('b', {}, 'Avant de commencer, lisez les points 3 à 6 ci-dessous en entier.'),
-        ' Une fois la page du poêle ouverte (point 2), elle s\'affiche dans un autre onglet et vous ne verrez plus ces explications.'),
-      el('p', { class: 'lead' }, 'Gardez ces deux informations sous les yeux : la page du poêle va vous les demander.'),
-      el('div', { class: 'cred' },
-        el('span', {}, 'Identifiant'), el('code', {}, meta.ota_user), el('button', { class: 'ghost', 'data-copy': meta.ota_user }, 'Copier'),
-        el('span', {}, 'Mot de passe'), el('code', {}, meta.ota_pass), el('button', { class: 'ghost', 'data-copy': meta.ota_pass }, 'Copier')),
+      el('h2', {}, el('span', { class: 'num' }, String(n)), title),
+      i > 0 ? el('p', { class: 'lead' }, 'Même chose que la partie 1, avec le deuxième fichier.') : '',
+
+      el('h3', {}, el('span', { class: 'sn' }, 'A'), 'Téléchargez le fichier'),
+      el('p', {}, el('button', { id: 'dl' + i }, 'Télécharger le fichier ' + (i + 1)),
+        el('small', { class: 'hint' }, 'Il arrive dans votre dossier « Téléchargements ». Son nom : ' + s.name)),
+
+      el('h3', {}, el('span', { class: 'sn' }, 'B'), 'Lisez ce qui va se passer'),
+      el('p', { class: 'lead' }, 'La page du poêle s\'ouvrira dans un autre onglet. Lisez bien ces 4 points avant, vous ne les verrez plus là-bas.'),
       el('ol', { class: 'howto' },
-        el('li', {}, el('b', {}, 'Téléchargez le fichier : '), el('button', { id: 'dl' + i }, 'Télécharger'),
-          el('small', {}, 'Il arrive dans le dossier « Téléchargements » sous le nom « ' + s.name + ' ».')),
-        el('li', {}, el('b', {}, 'Ouvrez la page du poêle : '), el('a', { class: 'btn', id: 'op' + i, target: '_blank', rel: 'noopener' }, 'Ouvrir la page du poêle'),
-          el('small', { class: 'addr', id: 'addr' + i }, ''),
-          el('small', { class: 'remind' }, 'Vous avez lu les points 3 à 6 ? Sinon, lisez-les d\'abord.'),
-          el('small', {}, 'Elle s\'ouvre dans un nouvel onglet. Le navigateur écrit « Non sécurisé » ou « Not Secure » en haut : c\'est normal, c\'est votre poêle.')),
-        el('li', {}, el('b', {}, 'Une petite fenêtre demande un identifiant et un mot de passe. '),
-          'Recopiez ceux du cadre ci-dessus (boutons « Copier », puis coller), et validez.',
+        el('li', {}, el('b', {}, 'Une petite fenêtre vous demande un identifiant et un mot de passe. '),
+          'Ils sont écrits juste sous le bouton orange « Ouvrir la page du poêle », plus bas. Astuce : notez-les sur un papier avant.',
           el('div', { class: 'mock' },
             el('div', { class: 'mock-t' }, 'Se connecter'),
             el('div', { class: 'mock-s' }, 'http://' + ((st.full && st.full.local_ip) || '192.168.x.x')),
             el('label', {}, 'Nom d\'utilisateur'), el('div', { class: 'mock-in' }, meta.ota_user),
             el('label', {}, 'Mot de passe'), el('div', { class: 'mock-in' }, '••••••••••••'),
             el('div', { class: 'mock-b' }, el('span', {}, 'Annuler'), el('span', { class: 'go' }, 'Se connecter')))),
-        el('li', {}, el('b', {}, 'Cliquez sur « Choose File » '), '(ou « Choisir un fichier »). ① sur l\'image.',
+        el('li', {}, el('b', {}, 'Cliquez sur « Choose File » '), '(ou « Choisir un fichier »). Repère ① sur l\'image.',
           shot('a-choisir.jpg', 'Page du poêle : bouton Choose File')),
-        el('li', {}, el('b', {}, 'Choisissez le fichier « ' + s.name + ' » '), 'dans « Téléchargements » ②, puis cliquez sur « Ouvrir » (ou « Open ») ③.',
-          s.name.indexOf('etape2') > 0 ? el('small', {}, 'Attention : cette fois c\'est le fichier qui finit par « etape2 ».') : '',
+        el('li', {}, el('b', {}, 'Choisissez le fichier « ' + s.name + ' », '), 'dans « Téléchargements » ②, puis cliquez sur « Ouvrir » ③.',
+          i > 0 ? el('small', { class: 'remind' }, 'Attention : cette fois, c\'est le fichier qui finit par « etape' + (i + 1) + ' ».') : '',
           shot('b-fichier.jpg', 'Choix du fichier WoodMood puis Ouvrir')),
-        el('li', {}, el('b', {}, 'Cliquez sur le gros bouton rouge « Upload & Flash » ④. '),
-          'Le nom du fichier doit être écrit à côté de « Choose File ». N\'éteignez rien pendant l\'envoi (environ une minute).',
-          shot('c-envoyer.jpg', 'Bouton Upload & Flash')),
-        el('li', {}, el('b', {}, 'Revenez sur cet onglet. '), 'Cette page suit le poêle toute seule et vous dit quand c\'est fini.')),
+        el('li', {}, el('b', {}, 'Cliquez sur le gros bouton rouge « Upload & Flash » ④, '),
+          'puis revenez sur cet onglet. Ne débranchez rien : cette page vous dira quand c\'est fini.',
+          shot('c-envoyer.jpg', 'Bouton Upload & Flash'))),
+
+      el('h3', {}, el('span', { class: 'sn' }, 'C'), 'Ouvrez la page du poêle'),
+      el('label', { class: 'readok' }, el('input', { type: 'checkbox', id: 'rd' + i }), ' J\'ai lu les 4 points ci-dessus'),
+      el('p', {}, el('a', { class: 'btn', id: 'op' + i, target: '_blank', rel: 'noopener' }, 'Ouvrir la page du poêle'),
+        el('small', { class: 'hint', id: 'gate' + i }, 'Cochez d\'abord la case « J\'ai lu » pour pouvoir cliquer.')),
+      el('div', { class: 'cred' },
+        el('span', {}, 'Identifiant'), el('code', {}, meta.ota_user), el('button', { class: 'ghost', 'data-copy': meta.ota_user }, 'Copier'),
+        el('span', {}, 'Mot de passe'), el('code', {}, meta.ota_pass), el('button', { class: 'ghost', 'data-copy': meta.ota_pass }, 'Copier')),
+      el('small', { class: 'addr', id: 'addr' + i }, ''),
+
       el('div', { class: 'bar' }, el('i', { id: 'bar' + i })),
       el('div', { id: 's-st' + i })));
     $('dl' + i).onclick = () => download(i);
-    $('op' + i).onclick = () => openStove(i);
+    $('op' + i).onclick = e => { if (!$('rd' + i).checked) { e.preventDefault(); $('gate' + i).classList.add('shake'); setTimeout(() => $('gate' + i).classList.remove('shake'), 600); return; } openStove(i); };
+    $('rd' + i).onchange = () => render();
   });
   box.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
     try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copié ✓'; setTimeout(() => b.textContent = 'Copier', 1500); } catch (e) {}
@@ -377,22 +392,22 @@ function stepStatus(i) {
   const isLast = i === meta.steps.length - 1, isLayoutStep = !isLast;
   if (isLayoutStep && L && L.build === 'layout') {
     if (L.step === 'refused' || L.step === 'failed')
-      return ['bad', 'La mise à jour s\'est arrêtée sans rien changer. Ne débranchez pas le poêle et contactez WoodMood.', L.msg, 100, 'error'];
-    if (L.step === 'copying') return ['warn', 'Copie en cours : ' + (L.pct || 0) + ' %', L.msg, 30 + (L.pct || 0) * 0.3, 'copying'];
-    if (L.step === 'writing' || L.step === 'rebooting') return ['warn', LAYOUT_FR[L.step], L.msg, 85, L.step];
-    if (L.step === 'waiting') return ['warn', 'Fichier installé. Le poêle prépare sa nouvelle mémoire (3 à 6 minutes)…', L.msg, 25, 'installed'];
+      return ['bad', 'La mise à jour s\'est arrêtée, sans rien abîmer : le poêle fonctionne comme avant. Ne débranchez rien et contactez WoodMood.', '', 100, 'error'];
+    if (L.step === 'copying') return ['warn', 'Le poêle installe la mise à jour… (' + (L.pct || 0) + ' %)', 'Ne débranchez rien. Le poêle va redémarrer plusieurs fois, c\'est normal.', 30 + (L.pct || 0) * 0.3, 'copying'];
+    if (L.step === 'writing' || L.step === 'rebooting') return ['warn', 'Le poêle termine l\'installation et redémarre…', 'Surtout, ne débranchez pas le poêle.', 85, L.step];
+    if (L.step === 'waiting') return ['warn', 'Fichier bien reçu ! Le poêle installe la mise à jour…', 'Cela prend quelques minutes. Le poêle va redémarrer plusieurs fois, c\'est normal.', 25, 'installed'];
   }
   if (uploadOpenedAt && silent) {
     // Après un redémarrage, le poêle doit se reconnecter au serveur : souvent 1 à 3 min,
     // parfois bien plus selon la box. On affiche le temps écoulé pour rassurer.
     const since = Math.max(st.fullAt || 0, uploadOpenedAt), m = Math.floor((Date.now() - since) / 60000);
     const t = m < 1 ? 'moins d\'une minute' : m + ' min';
-    return ['warn', 'Le poêle redémarre et se reconnecte… (' + t + ')',
-      m < 3 ? 'En général 1 à 3 minutes.' :
-      m < 15 ? 'C\'est plus long que d\'habitude, mais cela peut prendre jusqu\'à 15 minutes selon votre box. Ne débranchez rien et laissez cette page ouverte.' :
+    return ['warn', 'Le poêle redémarre… (' + t + ')',
+      m < 3 ? 'C\'est normal. Laissez cette page ouverte.' :
+      m < 15 ? 'C\'est un peu long, mais cela peut prendre jusqu\'à 15 minutes. Ne débranchez rien et laissez cette page ouverte.' :
       'Toujours rien après 15 minutes. Ne débranchez pas le poêle et contactez WoodMood.', 20, m < 15 ? 'rebooting_after_upload' : 'reconnect_slow'];
   }
-  if (uploadOpenedAt) return ['', 'En attente de l\'envoi du fichier depuis la page du poêle.', '', 8];
+  if (uploadOpenedAt) return ['', 'Quand vous aurez cliqué sur « Upload & Flash », cette page suivra l\'installation toute seule.', '', 8];
   return ['', 'Pas encore commencé.', '', 0];
 }
 
@@ -417,7 +432,7 @@ function render() {
   if (where === 'done') {
     phase = 'done';
     document.querySelectorAll('.card').forEach(c => { c.classList.add('done'); });
-    meta.steps.forEach((_, i) => { $('c-s' + i).classList.remove('off'); setStatus('s-st' + i, 'ok', 'Étape terminée.'); $('bar' + i).style.width = '100%'; });
+    meta.steps.forEach((_, i) => { $('c-s' + i).classList.remove('off'); setStatus('s-st' + i, 'ok', 'Partie ' + (i + 1) + ' terminée ✓'); $('bar' + i).style.width = '100%'; });
     $('c-checks').classList.add('done'); $('checks').textContent = ''; setStatus('checks-st', 'ok', 'Votre poêle est à jour.');
     $('c-end').classList.remove('off');
     report('done', 'TERMINÉ, poêle à jour ' + (st.fw ? (st.fw.version || '') + ' ' + (st.fw.commit || '') : '') + (st.ota ? ' b' + st.ota.build : ''), 4);
@@ -427,7 +442,7 @@ function render() {
   const ready = checksPass();
   if (phase === 'checks') {
     if (!st.full) setStatus('checks-st', '', 'Connexion au poêle en cours…', '', true);
-    else setStatus('checks-st', ready ? 'ok' : '', ready ? 'Tout est bon : vous pouvez commencer.' : 'Le poêle n\'est pas encore prêt.');
+    else setStatus('checks-st', ready ? 'ok' : '', ready ? 'Tout est bon : passez à la partie 3 ci-dessous.' : 'Pas encore : suivez ce qui est indiqué en rouge ci-dessus.');
     if (ready) report('checks_ok', 'vérifications OK, prêt à commencer');
     else report('checks_wait', 'pas prêt : ' + checks().filter(c => c[0] !== 'ok').map(c => c[1]).join(', '));
     if (ready) { phase = 's'; $('c-checks').classList.add('done'); }
@@ -436,20 +451,22 @@ function render() {
   if (phase === 'checks' || phase === 's') {
     const ip = st.full && st.full.local_ip;
     meta.steps.forEach((_, i) => {
-      const a = $('op' + i);
-      if (ip) { a.href = 'http://' + ip + '/update'; a.removeAttribute('aria-disabled'); $('addr' + i).textContent = 'Adresse : http://' + ip + '/update';
+      const a = $('op' + i), readOk = $('rd' + i).checked;
+      $('gate' + i).style.display = readOk ? 'none' : '';
+      a.classList.toggle('locked', !readOk);
+      if (ip) { a.href = 'http://' + ip + '/update'; a.removeAttribute('aria-disabled'); $('addr' + i).textContent = 'Si le bouton ne marche pas, tapez cette adresse dans la barre du navigateur : http://' + ip + '/update';
         document.querySelectorAll('.mock-s').forEach(m => m.textContent = 'http://' + ip); }
       else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); $('addr' + i).textContent = 'Adresse du poêle pas encore connue…'; }
     });
     if (where !== stepIdx) { stepIdx = where; uploadOpenedAt = 0; }
     meta.steps.forEach((_, i) => {
       const card = $('c-s' + i);
-      if (i < stepIdx) { card.classList.remove('off'); card.classList.add('done'); setStatus('s-st' + i, 'ok', 'Étape terminée.'); $('bar' + i).style.width = '100%';
+      if (i < stepIdx) { card.classList.remove('off'); card.classList.add('done'); setStatus('s-st' + i, 'ok', 'Partie ' + (i + 1) + ' terminée ✓ Passez à la partie ' + (i + 2) + ' ci-dessous.'); $('bar' + i).style.width = '100%';
         report('s' + i + ':ok', 'étape ' + (i + 1) + ' terminée (nouvelle mémoire prête)'); }
       else if (i === stepIdx) {
         card.classList.remove('off');
         const [cls, text, small, pct, code] = stepStatus(i);
-        if (!ready && !uploadOpenedAt && !cls) setStatus('s-st' + i, 'warn', 'Le poêle n\'est pas encore prêt : voyez les vérifications ci-dessus avant d\'envoyer le fichier.');
+        if (!ready && !uploadOpenedAt && !cls) setStatus('s-st' + i, 'warn', 'Le poêle n\'est pas encore prêt : regardez la partie 2 plus haut.');
         else setStatus('s-st' + i, cls, text, small, cls === 'warn' || !!uploadOpenedAt);
         $('bar' + i).style.width = pct + '%';
         if (code) report('s' + i + ':' + code, 'étape ' + (i + 1) + ' : ' + text + (small ? ' (' + small + ')' : ''), code === 'error' ? 5 : 3);
